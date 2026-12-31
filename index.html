@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Indian Cricket</title>
+<style>
+:root{--bg:#f2f6f3;--card:#fff;--ink:#10231b;--mute:#566b61;--line:#cfdcd4;--green:#0c6b45;--on:#fff;--saf:#ff9d2e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1a14;--card:#15271e;--ink:#eaf3ee;--mute:#9db3a8;--line:#2b4437;--green:#3fbf86;--on:#06180f;color-scheme:dark}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:520px;margin:auto;padding:14px}
+h1{font-size:30px;font-weight:900;font-style:italic;border-bottom:5px solid var(--saf);padding-bottom:6px}
+h2{font-size:18px;margin:20px 0 8px}
+small,.m{color:var(--mute);font-size:13px}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-height:42px}
+button{cursor:pointer;font-weight:600}
+button:disabled{opacity:.35}
+.on{background:var(--green);border-color:var(--green);color:var(--on)}
+input,select,textarea{width:100%}
+.row{display:flex;gap:6px;margin-top:8px}.row>*{flex:1}
+li{list-style:none;display:flex;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}
+li>span{flex:1;min-width:0;overflow-wrap:anywhere}
+ul,ol{padding:0}
+li button{padding:6px 9px}
+#count{position:sticky;top:env(safe-area-inset-top);background:var(--bg);padding:8px 0;font-weight:700;z-index:2}
+progress{width:100%;accent-color:var(--saf)}
+textarea{height:180px;margin-top:8px;background:var(--card);color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<h1>My Indian Cricket</h1>
+<small>Demo data: player names are randomly combined, not real squads. Add your own players.</small>
+<div class="row" id="formats"></div>
+<div class="row"><select id="team" aria-label="Team"></select></div>
+
+<h2>Your XI</h2>
+<div id="count" aria-live="polite"></div>
+<ol id="xi"></ol>
+<div class="row"><input id="name" placeholder="Name your XI" aria-label="Name your XI" maxlength="40"></div>
+<div class="row"><button id="save" class="on">Save team</button><button id="share">Share team</button><button id="clear">Clear XI</button></div>
+<p id="msg" class="m" role="status"></p>
+<textarea id="out" hidden readonly aria-label="Team text to copy"></textarea>
+
+<h2>Player roster</h2>
+<input id="q" type="search" placeholder="Search name or role" aria-label="Search players">
+<ul id="roster"></ul>
+<div class="row"><input id="new" placeholder="Add your own player" aria-label="New player name" maxlength="30"><select id="role" aria-label="Role" style="flex:0 0 90px"><option>BAT<option>WK<option>AR<option>BOWL</select><button id="add" style="flex:0 0 64px">Add</button></div>
+
+<h2>Saved teams</h2>
+<ul id="saved"></ul>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const F=['IPL','ODI','T20','Test'];
+const C=['India','Australia','England','South Africa','New Zealand','Pakistan','Sri Lanka','West Indies','Bangladesh','Afghanistan'];
+const I=['Mumbai Indians','Chennai Super Kings','Royal Challengers Bengaluru','Kolkata Knight Riders','Delhi Capitals','Punjab Kings','Rajasthan Royals','Sunrisers Hyderabad','Gujarat Titans','Lucknow Super Giants'];
+const first='Aarav Vihaan Kabir Ishan Rohan Dev Arjun Neel Yash Kunal Sahil Manav Tarun Varun Nikhil Aditya'.split(' ');
+const last='Sharma Verma Iyer Nair Patel Reddy Singh Das Menon Gill Rao Bose Joshi Kulkarni Shetty Chauhan'.split(' ');
+const roles='BAT BAT BAT BAT BAT WK WK AR AR AR BOWL BOWL BOWL BOWL BOWL BOWL'.split(' ');
+const KEY='myIndianCricket';
+let S={f:'ODI',team:'India',drafts:{},extra:{},saved:[]},stored=true,armed='';
+try{S=Object.assign(S,JSON.parse(localStorage.getItem(KEY)))}catch(e){stored=false}
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){stored=false}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const draft=()=>S.drafts[S.f+'|'+S.team]||={xi:[],c:'',vc:'',name:''};
+const say=t=>$('msg').textContent=t;
+
+function roster(){
+  const list=S.f=='IPL'?I:C,n=list.indexOf(S.team);
+  const offset=n+(S.f=='IPL'?5:0);
+  return roles.map((r,i)=>({id:S.team+i,n:first[(i+offset)%16]+' '+last[(i*3+offset)%16],r})).concat(S.extra[S.team]||[]);
+}
+
+function render(){
+  const d=draft(),list=S.f=='IPL'?I:C,n=d.xi.length;
+  $('formats').innerHTML=F.map(f=>`<button data-a="format" data-i="${f}" class="${f==S.f?'on':''}" aria-pressed="${f==S.f}">${f}</button>`).join('');
+  $('team').innerHTML=list.map(t=>`<option ${t==S.team?'selected':''}>${t}</option>`).join('');
+  const k=r=>d.xi.filter(p=>p.r==r).length;
+  $('count').innerHTML=`${n}/11 picked <small>WK ${k('WK')}, BAT ${k('BAT')}, AR ${k('AR')}, BOWL ${k('BOWL')}</small><progress max="11" value="${n}"></progress>`;
+  $('xi').innerHTML=d.xi.map((p,i)=>`<li><span>${i+1}. ${esc(p.n)}<br><small>${p.r}</small></span>
+  ${[['c','C','captain'],['vc','VC','vice captain']].map(([a,t,l])=>`<button data-a="${a}" data-i="${i}" class="${d[a]==p.id?'on':''}" aria-pressed="${d[a]==p.id}" aria-label="Make ${l}">${t}</button>`).join('')}
+  <button data-a="up" data-i="${i}" ${i?'':'disabled'} aria-label="Move up">↑</button><button data-a="down" data-i="${i}" ${i<n-1?'':'disabled'} aria-label="Move down">↓</button><button data-a="remove" data-i="${i}" aria-label="Remove">✕</button></li>`).join('')||'<li class="m">Pick players from the roster below.</li>';
+  const q=$('q').value.trim().toLowerCase();
+  $('roster').innerHTML=roster().filter(p=>(p.n+' '+p.r).toLowerCase().includes(q)).map(p=>{
+    const has=d.xi.some(x=>x.id==p.id);
+    return `<li><span>${esc(p.n)} <small>${p.r}</small></span><button data-a="pick" data-i="${esc(p.id)}" class="${has?'on':''}" ${!has&&n>=11?'disabled':''}>${has?'Remove':'Select'}</button></li>`}).join('')||'<li class="m">No players match your search.</li>';
+  $('name').value=d.name;
+  $('saved').innerHTML=S.saved.map((t,i)=>`<li><span>${esc(t.name)}<br><small>${t.f}, ${t.team}</small></span><button data-a="load" data-i="${i}">Open</button><button data-a="del" data-i="${i}">${armed==t.name+i?'Confirm':'Delete'}</button></li>`).join('')||'<li class="m">No saved teams yet.</li>';
+  persist();
+}
+
+function problem(d){
+  if(d.xi.length!=11)return `Pick exactly 11 players (${d.xi.length} so far).`;
+  if(!d.c||!d.vc)return 'Choose a captain (C) and vice captain (VC).';
+}
+
+const actions={
+  format(f){S.f=f;const l=f=='IPL'?I:C;if(!l.includes(S.team))S.team=l[0]},
+  pick(id){const d=draft(),i=d.xi.findIndex(p=>p.id==id);if(i>-1)actions.remove(i);else if(d.xi.length<11)d.xi.push(roster().find(p=>p.id==id))},
+  remove(i){const d=draft(),[p]=d.xi.splice(i,1);if(d.c==p.id)d.c='';if(d.vc==p.id)d.vc=''},
+  c(i){const d=draft(),id=d.xi[i].id;if(d.vc==id)d.vc='';d.c=id},
+  vc(i){const d=draft(),id=d.xi[i].id;if(d.c==id)d.c='';d.vc=id},
+  up(i){const a=draft().xi;[a[i-1],a[i]]=[a[i],a[i-1]]},
+  down(i){actions.up(+i+1)},
+  load(i){const t=S.saved[i];S.f=t.f;S.team=t.team;S.drafts[t.f+'|'+t.team]=JSON.parse(JSON.stringify(t.d));say('Opened '+t.name+'. Save with the same name to update it.')},
+  del(i){const key=S.saved[i].name+i;if(armed==key){S.saved.splice(i,1);armed=''}else armed=key}
+};
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const a=b.dataset.a,v=b.dataset.i;
+  if(a!='del')armed='';
+  say('');$('out').hidden=true;
+  actions[a](['pick','format'].includes(a)?v:+v);render();
+});
+$('team').onchange=e=>{S.team=e.target.value;say('');$('out').hidden=true;render()};
+$('q').oninput=render;
+$('name').oninput=e=>{draft().name=e.target.value;persist()};
+$('clear').onclick=()=>{const d=draft();d.xi=[];d.c=d.vc='';say('XI cleared.');render()};
+$('add').onclick=()=>{
+  const n=$('new').value.trim();if(!n)return;
+  (S.extra[S.team]||=[]).push({id:'x'+Date.now(),n,r:$('role').value});
+  $('new').value='';$('q').value=n;render();
+};
+$('save').onclick=()=>{
+  const d=draft(),err=problem(d);if(err)return say(err);
+  const name=d.name.trim()||S.team+' XI '+(S.saved.length+1);d.name=name;
+  const t={name,f:S.f,team:S.team,d:JSON.parse(JSON.stringify(d))};
+  const i=S.saved.findIndex(x=>x.name==name&&x.f==S.f&&x.team==S.team);
+  i<0?S.saved.push(t):S.saved[i]=t;
+  render();say(stored?'Team saved on this device.':'Saved for this visit only. Storage is blocked here.');
+};
+$('share').onclick=async()=>{
+  const d=draft(),err=problem(d);if(err)return say(err);
+  const text=`${d.name||S.team+' XI'} (${S.f}, ${S.team}, demo)\n`+d.xi.map((p,i)=>`${i+1}. ${p.n}${p.id==d.c?' (C)':p.id==d.vc?' (VC)':''}`).join('\n');
+  if(navigator.share)try{await navigator.share({text});return say('Team shared.')}catch(e){if(e.name=='AbortError')return}
+  try{await navigator.clipboard.writeText(text);say('Team copied. Paste it into any chat.')}
+  catch(e){$('out').value=text;$('out').hidden=false;$('out').select();say('Copy the text below.')}
+};
+render();
+</script>
+</body>
+</html>
